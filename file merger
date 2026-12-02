@@ -1,0 +1,189 @@
+
+import csv
+from pathlib import Path
+input_folder = Path("input_files")
+output_folder = Path("output_files")
+
+input_folder.mkdir(exist_ok=True)
+output_folder.mkdir(exist_ok=True)
+
+output_file = output_folder / "master_sales.csv"
+sample_data = {
+    "Hyderabad.csv": """Order_ID,Product,Amount
+101,Laptop,55000
+102,Mobile,20000
+103,Keyboard,1500
+""",
+
+    "Bangalore.csv": """Order_ID,Product,Amount
+104,Monitor,12000
+105,Mouse,800
+106,Laptop,60000
+""",
+
+    "Chennai.csv": """Order_ID,Product,Amount
+107,Tablet,25000
+108,Mobile,18000
+109,Keyboard,2000
+""",
+
+    "Empty.csv": ""
+}
+
+for filename, content in sample_data.items():
+    (input_folder / filename).write_text(
+        content, encoding="utf-8"
+    )
+
+csv_files = list(input_folder.glob("*.csv"))
+
+merged_rows = []
+processed_files = 0
+all_headers = None
+warnings = []
+
+print("\n" + "=" * 65)
+print("              MULTI-FILE MERGER SYSTEM")
+print("                  DATA ENGINEERING")
+print("=" * 65)
+
+print("\n[1] DATA SOURCE SCANNING")
+print("-" * 65)
+print(f"Input Directory : {input_folder.resolve()}")
+print(f"CSV Files Found : {len(csv_files)}")
+
+print("\n[2] FILE PROCESSING")
+print("-" * 65)
+
+for file_path in csv_files:
+
+    try:
+        with file_path.open(
+            "r", encoding="utf-8-sig", newline=""
+        ) as file:
+
+            reader = csv.DictReader(file)
+
+            if not reader.fieldnames:
+                message = f"Empty file skipped: {file_path.name}"
+                warnings.append(message)
+                print(f"[WARNING] {message}")
+                continue
+
+            rows = list(reader)
+
+            if not rows:
+                message = f"No records found: {file_path.name}"
+                warnings.append(message)
+                print(f"[WARNING] {message}")
+                continue
+
+            if all_headers is None:
+                all_headers = list(reader.fieldnames) + ["Store_Name"]
+
+            store_name = file_path.stem
+
+            for row in rows:
+                row["Store_Name"] = store_name
+                merged_rows.append(row)
+
+            processed_files += 1
+
+            print(
+                f"[SUCCESS] {file_path.name:<20} "
+                f"| {len(rows)} records"
+            )
+
+    except (OSError, csv.Error) as error:
+        message = f"Unable to read {file_path.name}: {error}"
+        warnings.append(message)
+        print(f"[WARNING] {message}")
+
+print("\n[3] DATA CONSOLIDATION")
+print("-" * 65)
+
+if merged_rows:
+
+    with output_file.open(
+        "w", encoding="utf-8", newline=""
+    ) as file:
+
+        writer = csv.DictWriter(
+            file,
+            fieldnames=all_headers,
+            extrasaction="ignore"
+        )
+
+        writer.writeheader()
+        writer.writerows(merged_rows)
+
+    print("[SUCCESS] All valid records consolidated.")
+    print("[SUCCESS] Master CSV file generated.")
+
+else:
+    print("[WARNING] No valid records available.")
+
+if merged_rows:
+
+    print("\n[4] CONSOLIDATED SALES DATA")
+    print("-" * 65)
+
+    print(
+        f"{'ORDER ID':<12}"
+        f"{'PRODUCT':<15}"
+        f"{'AMOUNT (Rs.)':>15}"
+        f"{'STORE':>20}"
+    )
+
+    print("-" * 65)
+
+    for row in merged_rows:
+        print(
+            f"{row['Order_ID']:<12}"
+            f"{row['Product']:<15}"
+            f"{row['Amount']:>15}"
+            f"{row['Store_Name']:>20}"
+        )
+
+    print("-" * 65)
+
+total_sales = sum(
+    float(row["Amount"]) for row in merged_rows
+)
+
+print("\n[5] FINAL PROCESSING REPORT")
+print("=" * 65)
+
+print(f"Total CSV Files Found       : {len(csv_files)}")
+print(f"Successfully Processed      : {processed_files}")
+print(f"Files Skipped / Failed     : {len(warnings)}")
+print(f"Total Records Merged        : {len(merged_rows)}")
+print(f"Total Sales Amount          : Rs. {total_sales:,.2f}")
+
+print("-" * 65)
+
+if merged_rows:
+    print("OUTPUT FILE INFORMATION")
+    print(f"File Name : {output_file.name}")
+    print(f"Location  : {output_file.resolve()}")
+    print(f"File Size : {output_file.stat().st_size} bytes")
+
+if warnings:
+    print("\nPROCESSING WARNINGS")
+    for warning in warnings:
+        print(f" - {warning}")
+
+print("\n" + "=" * 65)
+print("       MULTI-FILE MERGER COMPLETED SUCCESSFULLY")
+print("=" * 65)
+
+try:
+    from google.colab import files
+
+    if merged_rows:
+        print("\nPreparing CSV download...")
+        files.download(str(output_file))
+
+except ImportError:
+    if merged_rows:
+        print("\nOpen the output_files folder to access your CSV.")
